@@ -1,156 +1,184 @@
 <template>
-  <div class="tender-preview-wrapper">
-    <!-- 左侧固定原文预览 -->
+  <div class="file-preview-wrapper">
+    <!-- 左侧：多格式文档预览 -->
     <div class="preview-left-panel">
       <div class="left-panel-header">
-        <el-icon><Document /></el-icon>
-        <span class="panel-title">原文预览</span>
-        <div class="file-info">
-          <span class="file-name">{{ currentProject?.fileName || '未选择文件' }}</span>
+        <div class="panel-title">
+          <el-icon class="title-icon"><Document /></el-icon>
+          <span>文档预览</span>
+        </div>
+        <div class="panel-actions">
+          <el-button size="small" type="text" @click="refreshDocument">
+            <el-icon><Refresh /></el-icon>
+          </el-button>
         </div>
       </div>
       <div class="left-panel-content">
-        <div v-if="loading" class="loading-container">
-          <el-icon class="is-loading"><Loading /></el-icon>
-          <span>正在加载文档...</span>
-        </div>
-        <div v-else-if="currentProject" class="document-preview">
-          <template v-if="isPdf(currentProject.fileName)">
-            <div v-if="fileUrl" class="pdf-preview-container">
-              <!-- PDF工具栏 -->
-              <div class="pdf-toolbar">
-                <div class="toolbar-left">
-                  <el-button-group size="small">
-                    <el-button @click="previousPage" :disabled="currentPage <= 1">
-                      <el-icon><ArrowLeft /></el-icon>
-                    </el-button>
-                    <el-button @click="nextPage" :disabled="currentPage >= totalPages">
-                      <el-icon><ArrowRight /></el-icon>
-                    </el-button>
-                  </el-button-group>
-                  <span class="page-info">第 {{ currentPage }} 页，共 {{ totalPages }} 页</span>
-                </div>
-                <div class="toolbar-right">
-                  <el-button-group size="small">
-                    <el-button @click="zoomOut" :disabled="scale <= 0.5">
-                      <el-icon><ZoomOut /></el-icon>
-                    </el-button>
-                    <el-button @click="resetZoom">{{ Math.round(scale * 100) }}%</el-button>
-                    <el-button @click="zoomIn" :disabled="scale >= 2">
-                      <el-icon><ZoomIn /></el-icon>
-                    </el-button>
-                  </el-button-group>
-                </div>
-              </div>
-              
-              <!-- PDF内容区域 -->
-              <div class="pdf-content-area">
-                <div v-if="pdfLoading" class="pdf-loading">
-                  <el-icon class="is-loading"><Loading /></el-icon>
-                  <span>正在加载PDF文档...</span>
-                </div>
-                
-                <div v-else-if="pdfError" class="pdf-error">
-                  <el-icon class="error-icon"><WarningFilled /></el-icon>
-                  <p>PDF加载失败</p>
-                  <el-button @click="retryLoadPdf" size="small">重试</el-button>
-                </div>
-                
-                <div v-else class="pdf-pages-container" ref="pdfContainer">
-                  <canvas 
-                    v-for="pageNum in totalPages" 
-                    :key="pageNum"
-                    :ref="el => setCanvasRef(el, pageNum)"
-                    :class="['pdf-page-canvas', { active: pageNum === currentPage }]"
-                    :style="{ transform: `scale(${scale})` }"
-                  ></canvas>
-                </div>
-              </div>
-            </div>
-          </template>
-          <template v-else-if="isOffice(currentProject.fileName)">
-            <div v-if="loadingOffice" class="loading-office">
-              <el-icon class="is-loading"><Loading /></el-icon>
-              <span>正在加载预览...</span>
-            </div>
-            <div v-else class="office-preview" v-html="officeContent"></div>
-          </template>
-          <template v-else-if="isImage(currentProject.fileName)">
-            <img :src="fileUrl" class="image-preview" />
-          </template>
-          <template v-else-if="isText(currentProject.fileName)">
-            <el-scrollbar class="text-preview">
-              <pre>{{ textContent }}</pre>
-            </el-scrollbar>
-          </template>
-          <template v-else>
-            <el-empty description="暂不支持该类型文件预览" :image-size="80" />
-          </template>
-        </div>
-        <div v-else class="no-project">
-          <el-empty description="请选择一个项目进行预览" :image-size="80" />
-        </div>
+        <MultiFormatDocumentViewer 
+          :document-url="fileUrl"
+          :document-name="currentProject?.fileName"
+          :file-type="getFileExtension(currentProject?.fileName)"
+          :file-size="currentProject?.fileSize"
+          :loading="loading"
+          @refresh="loadFilePreview"
+          @load="handleDocumentLoad"
+          @error="handleDocumentError"
+        />
       </div>
     </div>
 
-    <!-- 右侧内容区域 -->
+    <!-- 中间分隔线 -->
+    <div class="panel-divider"></div>
+
+    <!-- 右侧：处理状态和操作 -->
     <div class="preview-right-panel">
       <div class="right-panel-header">
-        <div class="panel-tabs">
-          <div 
-            v-for="tab in rightPanelTabs" 
-            :key="tab.key"
-            :class="['tab-item', { active: rightPanelMode === tab.key }]"
-            @click="setRightPanelMode(tab.key)"
-          >
-            <el-icon><component :is="tab.icon" /></el-icon>
-            <span>{{ tab.label }}</span>
-          </div>
+        <div class="panel-title">
+          <el-icon class="title-icon"><MagicStick /></el-icon>
+          <span>智能处理状态</span>
         </div>
       </div>
+      
       <div class="right-panel-content">
-        <!-- 标书设置界面 -->
-        <div v-if="rightPanelMode === 'settings'" class="settings-panel">
-          <TenderSettings 
-            v-model:settings="previewSettings"
-            :loading="settingsLoading"
-            @start-generation="handleStartGeneration"
-          />
-        </div>
-        
-        <!-- 大纲生成界面 -->
-        <div v-else-if="rightPanelMode === 'outline'" class="outline-panel">
-          <div class="outline-content">
-            <div v-if="outlineLoading" class="loading-container">
-              <el-icon class="is-loading"><Loading /></el-icon>
-              <span>正在生成大纲...</span>
+        <!-- 项目信息卡片 -->
+        <div class="project-info-card" v-if="currentProject">
+          <div class="card-header">
+            <h3>项目信息</h3>
+          </div>
+          <div class="card-content">
+            <div class="info-item">
+              <span class="label">项目名称：</span>
+              <span class="value">{{ currentProject.name }}</span>
             </div>
-            <div v-else-if="outlineContent" class="outline-result">
-              <div class="markdown-content" v-html="renderedOutline"></div>
+            <div class="info-item">
+              <span class="label">文件名称：</span>
+              <span class="value">{{ currentProject.fileName }}</span>
             </div>
-            <div v-else class="no-outline">
-              <el-empty description="暂无大纲内容" :image-size="60" />
+            <div class="info-item">
+              <span class="label">文件大小：</span>
+              <span class="value">{{ formatFileSize(currentProject.fileSize || 0) }}</span>
+            </div>
+            <div class="info-item">
+              <span class="label">上传时间：</span>
+              <span class="value">{{ formatDate(currentProject.uploadTime) }}</span>
+            </div>
+            <div class="info-item">
+              <span class="label">处理状态：</span>
+              <el-tag :type="getStatusType(currentProject.status)">
+                {{ getStatusText(currentProject.status) }}
+              </el-tag>
             </div>
           </div>
         </div>
-        
-        <!-- 标书内容界面 -->
-        <div v-else-if="rightPanelMode === 'content'" class="content-panel">
-          <div class="content-wrapper">
-            <div v-if="contentLoading" class="loading-container">
-              <el-icon class="is-loading"><Loading /></el-icon>
-              <span>正在生成标书内容...</span>
-            </div>
-            <div v-else-if="proposalContent" class="content-result">
-              <div class="markdown-content" v-html="renderedContent"></div>
-            </div>
-            <div v-else class="no-content">
-              <el-empty description="暂无标书内容" :image-size="60" />
+
+        <!-- 处理进度 -->
+        <div class="processing-progress" v-if="isProcessing">
+          <div class="card-header">
+            <h3>处理进度</h3>
+          </div>
+          <div class="card-content">
+            <el-progress 
+              :percentage="processingProgress" 
+              :status="processingStatus"
+              :stroke-width="8"
+            />
+            <p class="progress-text">{{ processingMessage }}</p>
+          </div>
+        </div>
+
+        <!-- 快速操作 -->
+        <div class="quick-actions-card">
+          <div class="card-header">
+            <h3>快速操作</h3>
+          </div>
+          <div class="card-content">
+            <div class="action-buttons">
+              <el-button 
+                type="primary" 
+                size="large"
+                @click="startTenderGeneration"
+                :loading="generationLoading"
+                :disabled="!currentProject"
+                class="action-btn"
+              >
+                <el-icon class="mr-2"><MagicStick /></el-icon>
+                开始生成标书
+              </el-button>
+              
+              <el-button 
+                size="large"
+                @click="analyzeDocument"
+                :loading="analysisLoading"
+                :disabled="!currentProject"
+                class="action-btn"
+              >
+                <el-icon class="mr-2"><Search /></el-icon>
+                智能分析文档
+              </el-button>
+              
+              <el-button 
+                size="large"
+                @click="extractKeyInfo"
+                :loading="extractionLoading"
+                :disabled="!currentProject"
+                class="action-btn"
+              >
+                <el-icon class="mr-2"><DocumentCopy /></el-icon>
+                提取关键信息
+              </el-button>
             </div>
           </div>
-          <div v-if="proposalContent" class="content-actions">
-            <el-button type="primary" @click="handleSaveContent">保存</el-button>
-            <el-button @click="handleDownloadContent">下载</el-button>
+        </div>
+
+        <!-- 分析结果 -->
+        <div class="analysis-results" v-if="analysisResults">
+          <div class="card-header">
+            <h3>分析结果</h3>
+          </div>
+          <div class="card-content">
+            <div class="result-item" v-for="(result, index) in analysisResults" :key="index">
+              <div class="result-title">{{ result.title }}</div>
+              <div class="result-content">{{ result.content }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 文档转换 -->
+        <div class="converter-card" v-if="currentProject">
+          <div class="card-header">
+            <h3>文档转换</h3>
+          </div>
+          <div class="card-content">
+            <DocumentConverter
+              :source-file-name="currentProject.fileName"
+              :source-format="getFileExtension(currentProject.fileName)"
+              :source-url="fileUrl"
+              @converted="handleConversionResult"
+              @download="handleConversionDownload"
+              @preview="handleConversionPreview"
+            />
+          </div>
+        </div>
+
+        <!-- 历史记录 -->
+        <div class="history-card" v-if="processingHistory.length > 0">
+          <div class="card-header">
+            <h3>处理历史</h3>
+          </div>
+          <div class="card-content">
+            <el-timeline>
+              <el-timeline-item
+                v-for="(item, index) in processingHistory"
+                :key="index"
+                :timestamp="item.timestamp"
+                :type="item.type"
+              >
+                <div class="history-item">
+                  <div class="history-title">{{ item.title }}</div>
+                  <div class="history-description">{{ item.description }}</div>
+                </div>
+              </el-timeline-item>
+            </el-timeline>
           </div>
         </div>
       </div>
@@ -159,76 +187,97 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Document, Setting, List, Edit, Loading, Download, ArrowLeft, ArrowRight, ZoomOut, ZoomIn, WarningFilled } from '@element-plus/icons-vue'
-import * as pdfjsLib from 'pdfjs-dist'
-import MarkdownIt from 'markdown-it'
-import mk from 'markdown-it-katex'
-import 'katex/dist/katex.min.css'
+import { 
+  Document, 
+  MagicStick, 
+  Refresh, 
+  Search, 
+  DocumentCopy
+} from '@element-plus/icons-vue'
 import { useProjectStore } from '@/store/project'
-import { DocumentPreviewService } from '@/utils/documentPreview'
-import type { TenderProject, GenerationSettings, RightPanelMode } from '@/types/tender'
-import TenderSettings from '@/components/TenderSettings.vue'
-
-// 创建带公式支持的 Markdown 渲染器
-const md = MarkdownIt({
-  html: true,
-  linkify: true,
-  typographer: true,
-}).use(mk)
+import DocumentPreviewService from '@/utils/documentPreview'
+import type { TenderProject } from '@/types/tender'
+import MultiFormatDocumentViewer from '@/components/MultiFormatDocumentViewer.vue'
+import DocumentConverter from '@/components/DocumentConverter.vue'
 
 // 路由和状态管理
 const route = useRoute()
 const projectStore = useProjectStore()
 
-// 右侧面板标签配置
-const rightPanelTabs = [
-  { key: 'settings', label: '标书设置', icon: Setting },
-  { key: 'outline', label: '大纲预览', icon: List },
-  { key: 'content', label: '标书内容', icon: Edit }
-] as const
-
-
 // 当前项目和状态
 const currentProject = ref<TenderProject | null>(null)
 const loading = ref(false)
-const rightPanelMode = ref<RightPanelMode>('settings')
-
-// 预览设置
-const previewSettings = ref<GenerationSettings>({
-  length: 'medium',
-  quality: 'standard',
-  includeImages: true,
-  imageQuality: 'standard',
-  includeTables: true,
-  tableStyle: 'simple'
-})
 
 // 各种加载状态
-const settingsLoading = ref(false)
-const outlineLoading = ref(false)
-const contentLoading = ref(false)
+const generationLoading = ref(false)
+const analysisLoading = ref(false)
+const extractionLoading = ref(false)
+
+// 处理进度相关
+const isProcessing = ref(false)
+const processingProgress = ref(0)
+const processingStatus = ref<'success' | 'exception' | 'warning' | ''>('')
+const processingMessage = ref('')
+
+// 分析结果
+const analysisResults = ref<Array<{title: string, content: string}>>([])
+
+// 处理历史
+const processingHistory = ref<Array<{
+  timestamp: string
+  type: 'primary' | 'success' | 'warning' | 'danger' | 'info'
+  title: string
+  description: string
+}>>([])
 
 // 内容缓存
 const contentCache = ref<Map<string, string>>(new Map())
-const outlineContent = ref('')
-const proposalContent = ref('')
 
-// 设置右侧面板模式
-const setRightPanelMode = (mode: RightPanelMode) => {
-  rightPanelMode.value = mode
+
+// 文件预览相关
+const fileUrl = ref('')
+
+// 工具方法
+const getFileExtension = (fileName?: string) => {
+  if (!fileName) return ''
+  const parts = fileName.split('.')
+  return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : ''
 }
 
+const formatFileSize = (size: number) => {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`
+  return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GB`
+}
 
-// 文件类型检测 - 使用DocumentPreviewService
-const isImage = (name?: string) => name ? DocumentPreviewService.isImage(name) : false
-const isText = (name?: string) => name ? DocumentPreviewService.isText(name) : false
-const isWord = (name?: string) => name ? DocumentPreviewService.isWord(name) : false
-const isExcel = (name?: string) => name ? DocumentPreviewService.isExcel(name) : false
-const isOffice = (name?: string) => name ? DocumentPreviewService.isOffice(name) : false
-const isPdf = (name?: string) => name ? DocumentPreviewService.isPdf(name) : false
+const formatDate = (date?: string | Date) => {
+  if (!date) return '未知'
+  const d = new Date(date)
+  return d.toLocaleString('zh-CN')
+}
+
+const getStatusType = (status?: string) => {
+  switch (status) {
+    case 'completed': return 'success'
+    case 'processing': return 'warning'
+    case 'error': return 'danger'
+    default: return 'info'
+  }
+}
+
+const getStatusText = (status?: string) => {
+  switch (status) {
+    case 'completed': return '已完成'
+    case 'processing': return '处理中'
+    case 'error': return '处理失败'
+    case 'pending': return '等待处理'
+    default: return '未开始'
+  }
+}
 
 // 加载项目数据
 const loadProject = async () => {
@@ -255,23 +304,8 @@ const loadProject = async () => {
     // 加载文件预览内容
     await loadFilePreview()
     
-    // 根据项目状态设置右侧面板模式
-    if (project.outline) {
-      outlineContent.value = project.outline
-      if (project.content) {
-        proposalContent.value = project.content
-        rightPanelMode.value = 'content'
-      } else {
-        rightPanelMode.value = 'outline'
-      }
-    } else {
-      rightPanelMode.value = 'settings'
-    }
-
-    // 如果有保存的设置，加载它们
-    if (project.settings) {
-      previewSettings.value = project.settings
-    }
+    // 加载处理历史
+    loadProcessingHistory()
 
   } catch (error) {
     console.error('Failed to load project:', error)
@@ -281,55 +315,39 @@ const loadProject = async () => {
   }
 }
 
-// 文件预览相关
-const fileUrl = ref('')
-const textContent = ref('')
-const officeContent = ref('')
-const loadingOffice = ref(false)
-
 // 加载文件预览内容
 const loadFilePreview = async () => {
   if (!currentProject.value) return
 
   try {
+    console.log('[FilePreview] Loading preview for project:', currentProject.value.id)
+    
     // 检查缓存
     const cacheKey = `preview_${currentProject.value.id}`
     if (contentCache.value.has(cacheKey)) {
       const cachedData = JSON.parse(contentCache.value.get(cacheKey)!)
       fileUrl.value = cachedData.fileUrl || ''
-      textContent.value = cachedData.textContent || ''
-      officeContent.value = cachedData.officeContent || ''
+      console.log('[FilePreview] Using cached URL:', fileUrl.value)
       return
     }
 
-    // 获取文件URL
-    fileUrl.value = DocumentPreviewService.getDownloadUrl(currentProject.value.id, currentProject.value.fileName)
+    // 直接构建文档预览URL
+    fileUrl.value = DocumentPreviewService.getDownloadUrl(
+      currentProject.value.id, 
+      currentProject.value.fileName || ''
+    )
     
-    // 根据文件类型加载相应内容
-    if (isPdf(currentProject.value.fileName)) {
-      // PDF文件加载文档
-      await loadPdfDocument()
-    } else if (isText(currentProject.value.fileName)) {
-      await fetchTextContent()
-    } else if (isOffice(currentProject.value.fileName)) {
-      await previewOfficeFile()
-    } else if (isImage(currentProject.value.fileName)) {
-      // 图片文件直接使用URL
-      // fileUrl.value 已经设置好了
-    } else {
-      // 不支持的文件类型，使用模拟内容
-      if (isOffice(currentProject.value.fileName)) {
-        officeContent.value = DocumentPreviewService.createMockContent(currentProject.value.fileName)
-      } else if (isText(currentProject.value.fileName)) {
-        textContent.value = DocumentPreviewService.createMockContent(currentProject.value.fileName)
-      }
-    }
-
+    console.log('[FilePreview] Generated preview URL:', fileUrl.value)
+    
     // 缓存预览内容
     const cacheData = {
       fileUrl: fileUrl.value,
-      textContent: textContent.value,
-      officeContent: officeContent.value
+      projectInfo: {
+        id: currentProject.value.id,
+        name: currentProject.value.fileName,
+        type: getFileExtension(currentProject.value.fileName),
+        status: currentProject.value.status
+      }
     }
     contentCache.value.set(cacheKey, JSON.stringify(cacheData))
 
@@ -337,267 +355,195 @@ const loadFilePreview = async () => {
     console.error('Failed to load file preview:', error)
     ElMessage.error('加载文件预览失败')
     
-    // 加载失败时使用模拟内容
+    // 尝试备用方法
     if (currentProject.value) {
-      if (isOffice(currentProject.value.fileName)) {
-        officeContent.value = DocumentPreviewService.createMockContent(currentProject.value.fileName)
-      } else if (isText(currentProject.value.fileName)) {
-        textContent.value = DocumentPreviewService.createMockContent(currentProject.value.fileName)
-      }
+      fileUrl.value = DocumentPreviewService.getDownloadUrl(currentProject.value.id, currentProject.value.fileName || '')
+      console.log('[FilePreview] Fallback URL:', fileUrl.value)
     }
   }
 }
 
-// 处理开始生成大纲
-const handleStartGeneration = async () => {
+// 刷新文档
+const refreshDocument = () => {
+  ElMessage.info('正在刷新文档...')
+  loadFilePreview()
+}
+
+
+
+// 处理文档加载成功
+const handleDocumentLoad = () => {
+  ElMessage.success('文档预览加载成功')
+}
+
+// 处理文档加载错误
+const handleDocumentError = (error: string) => {
+  ElMessage.error('文档预览失败：' + error)
+}
+
+// 开始标书生成
+const startTenderGeneration = async () => {
   if (!currentProject.value) return
-
+  
+  generationLoading.value = true
+  isProcessing.value = true
+  processingProgress.value = 0
+  processingStatus.value = ''
+  processingMessage.value = '正在初始化标书生成...'
+  
   try {
-    settingsLoading.value = true
+    // 模拟生成过程
+    const steps = [
+      { progress: 20, message: '正在分析招标文档...' },
+      { progress: 40, message: '正在生成标书大纲...' },
+      { progress: 60, message: '正在生成标书内容...' },
+      { progress: 80, message: '正在优化标书格式...' },
+      { progress: 100, message: '标书生成完成！' }
+    ]
     
-    // 保存设置到项目
-    projectStore.updateProject(currentProject.value.id, {
-      settings: previewSettings.value
-    })
-
-    // 切换到大纲面板
-    rightPanelMode.value = 'outline'
-    outlineLoading.value = true
-
-    // 这里应该调用大纲生成API
-    // 暂时使用模拟数据
+    for (const step of steps) {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      processingProgress.value = step.progress
+      processingMessage.value = step.message
+    }
+    
+    processingStatus.value = 'success'
+    
+    // 添加到历史记录
+    addToHistory('success', '标书生成完成', '成功生成完整的投标文件')
+    
+    ElMessage.success('标书生成完成！')
+    
+  } catch (error) {
+    processingStatus.value = 'exception'
+    processingMessage.value = '生成失败，请重试'
+    addToHistory('danger', '标书生成失败', (error as Error).message)
+    ElMessage.error('标书生成失败：' + (error as Error).message)
+  } finally {
+    generationLoading.value = false
     setTimeout(() => {
-      outlineContent.value = '# 技术方案大纲\n\n## 1. 项目概述\n\n## 2. 技术方案\n\n## 3. 实施计划'
-      outlineLoading.value = false
-      
-      // 保存大纲到项目
-      projectStore.updateProject(currentProject.value!.id, {
-        outline: outlineContent.value,
-        status: 'generating'
-      })
+      isProcessing.value = false
     }, 2000)
+  }
+}
 
+// 分析文档
+const analyzeDocument = async () => {
+  if (!currentProject.value) return
+  
+  analysisLoading.value = true
+  
+  try {
+    // 模拟分析过程
+    await new Promise(resolve => setTimeout(resolve, 2000))
+    
+    // 模拟分析结果
+    analysisResults.value = [
+      {
+        title: '文档类型',
+        content: '招标公告及投标邀请书'
+      },
+      {
+        title: '项目概况',
+        content: '某单位信息化系统建设项目，预算约500万元，工期6个月'
+      },
+      {
+        title: '关键要求',
+        content: '需要具备软件开发资质，有类似项目经验，提供3年质保服务'
+      },
+      {
+        title: '评分标准',
+        content: '技术方案40分，商务报价30分，企业资质20分，项目经验10分'
+      }
+    ]
+    
+    addToHistory('info', '文档分析完成', '成功提取文档关键信息')
+    ElMessage.success('文档分析完成！')
+    
   } catch (error) {
-    console.error('Failed to start generation:', error)
-    ElMessage.error('开始生成失败')
+    addToHistory('danger', '文档分析失败', (error as Error).message)
+    ElMessage.error('文档分析失败：' + (error as Error).message)
   } finally {
-    settingsLoading.value = false
+    analysisLoading.value = false
   }
 }
 
-// 保存内容
-const handleSaveContent = async () => {
-  if (!currentProject.value || !proposalContent.value) return
-
+// 提取关键信息
+const extractKeyInfo = async () => {
+  if (!currentProject.value) return
+  
+  extractionLoading.value = true
+  
   try {
-    projectStore.updateProject(currentProject.value.id, {
-      content: proposalContent.value,
-      status: 'completed'
-    })
-    ElMessage.success('保存成功')
-  } catch (error) {
-    console.error('Failed to save content:', error)
-    ElMessage.error('保存失败')
-  }
-}
-
-// 下载内容
-const handleDownloadContent = async () => {
-  if (!proposalContent.value) return
-
-  try {
-    // 创建下载链接
-    const blob = new Blob([proposalContent.value], { type: 'text/markdown' })
-    const url = window.URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${currentProject.value?.name || '标书'}.md`
-    document.body.appendChild(link)
-    link.click()
-    window.URL.revokeObjectURL(url)
-    document.body.removeChild(link)
+    // 模拟提取过程
+    await new Promise(resolve => setTimeout(resolve, 1500))
     
-    ElMessage.success('下载成功')
+    addToHistory('success', '关键信息提取完成', '成功提取项目要求、技术规格等关键信息')
+    ElMessage.success('关键信息提取完成！')
+    
   } catch (error) {
-    console.error('Failed to download content:', error)
-    ElMessage.error('下载失败')
+    addToHistory('danger', '信息提取失败', (error as Error).message)
+    ElMessage.error('信息提取失败：' + (error as Error).message)
+  } finally {
+    extractionLoading.value = false
   }
 }
 
-
-
-// Office文件预览
-const previewOfficeFile = async () => {
-  if (!currentProject.value || !fileUrl.value) return
-  loadingOffice.value = true
-  try {
-    // 尝试从服务器获取文件内容
-    const arrayBuffer = await DocumentPreviewService.fetchFileContent(fileUrl.value)
-    
-    if (isWord(currentProject.value.fileName)) {
-      officeContent.value = await DocumentPreviewService.previewWord(arrayBuffer)
-    } else if (isExcel(currentProject.value.fileName)) {
-      officeContent.value = await DocumentPreviewService.previewExcel(arrayBuffer)
+// 加载处理历史
+const loadProcessingHistory = () => {
+  // 模拟历史记录
+  processingHistory.value = [
+    {
+      timestamp: new Date(Date.now() - 3600000).toLocaleString(),
+      type: 'success',
+      title: '文档上传成功',
+      description: '招标文件已成功上传并解析'
+    },
+    {
+      timestamp: new Date(Date.now() - 1800000).toLocaleString(),
+      type: 'info',
+      title: '文档预处理',
+      description: '正在对文档进行格式化和内容提取'
     }
-  } catch (e) {
-    console.error('预览 Office 文件失败:', e)
-    ElMessage.warning('无法连接到服务器，显示模拟内容')
-    // 使用模拟内容
-    officeContent.value = DocumentPreviewService.createMockContent(currentProject.value.fileName)
-  } finally {
-    loadingOffice.value = false
+  ]
+}
+
+// 添加到历史记录
+const addToHistory = (
+  type: 'primary' | 'success' | 'warning' | 'danger' | 'info',
+  title: string,
+  description: string
+) => {
+  processingHistory.value.unshift({
+    timestamp: new Date().toLocaleString(),
+    type,
+    title,
+    description
+  })
+}
+
+// 处理转换结果
+const handleConversionResult = (result: any) => {
+  if (result.success) {
+    addToHistory('success', '文档转换完成', result.message)
+  } else {
+    addToHistory('danger', '文档转换失败', result.message)
   }
 }
 
-// 文本文件预览
-const fetchTextContent = async () => {
-  if (!fileUrl.value || !currentProject.value) return
-  try {
-    textContent.value = await DocumentPreviewService.fetchTextContent(fileUrl.value)
-  } catch (e) {
-    console.error('获取文本内容失败:', e)
-    ElMessage.warning('无法连接到服务器，显示模拟内容')
-    // 使用模拟内容
-    textContent.value = DocumentPreviewService.createMockContent(currentProject.value.fileName)
-  }
+// 处理转换下载
+const handleConversionDownload = (url: string) => {
+  console.log('Download URL:', url)
+  addToHistory('info', '下载转换文件', `开始下载转换后的文件`)
 }
 
-// PDF相关
-const pdfError = ref(false)
-const pdfLoading = ref(false)
-const currentPage = ref(1)
-const totalPages = ref(0)
-const scale = ref(1.0)
-const pdfDocument = ref<any>(null)
-const pdfContainer = ref<HTMLElement>()
-const canvasRefs = ref<Map<number, HTMLCanvasElement>>(new Map())
-
-// 设置PDF.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.2.133/build/pdf.worker.min.mjs'
-
-const setCanvasRef = (el: any, pageNum: number) => {
-  if (el && el instanceof HTMLCanvasElement) {
-    canvasRefs.value.set(pageNum, el)
-  }
+// 处理转换预览
+const handleConversionPreview = (url: string) => {
+  console.log('Preview URL:', url)
+  addToHistory('info', '预览转换结果', `打开转换后的文件预览`)
 }
 
-const loadPdfDocument = async () => {
-  if (!fileUrl.value) return
-  
-  try {
-    pdfLoading.value = true
-    pdfError.value = false
-    
-    const loadingTask = pdfjsLib.getDocument({
-      url: fileUrl.value,
-      cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.2.133/cmaps/',
-      cMapPacked: true,
-    })
-    
-    pdfDocument.value = await loadingTask.promise
-    totalPages.value = pdfDocument.value.numPages
-    currentPage.value = 1
-    
-    // 等待DOM更新后渲染页面
-    await nextTick()
-    await renderAllPages()
-    
-  } catch (error) {
-    console.error('PDF load failed:', error)
-    pdfError.value = true
-  } finally {
-    pdfLoading.value = false
-  }
-}
 
-const renderAllPages = async () => {
-  if (!pdfDocument.value) return
-  
-  for (let pageNum = 1; pageNum <= totalPages.value; pageNum++) {
-    await renderPage(pageNum)
-  }
-}
-
-const renderPage = async (pageNum: number) => {
-  if (!pdfDocument.value) return
-  
-  try {
-    const page = await pdfDocument.value.getPage(pageNum)
-    const canvas = canvasRefs.value.get(pageNum)
-    
-    if (!canvas) return
-    
-    const context = canvas.getContext('2d')
-    if (!context) return
-    
-    const viewport = page.getViewport({ scale: 1.5 }) // 基础缩放
-    
-    canvas.width = viewport.width
-    canvas.height = viewport.height
-    canvas.style.width = viewport.width + 'px'
-    canvas.style.height = viewport.height + 'px'
-    
-    const renderContext = {
-      canvasContext: context,
-      viewport: viewport
-    }
-    
-    await page.render(renderContext).promise
-    
-  } catch (error) {
-    console.error(`Failed to render page ${pageNum}:`, error)
-  }
-}
-
-const previousPage = () => {
-  if (currentPage.value > 1) {
-    currentPage.value--
-    scrollToPage(currentPage.value)
-  }
-}
-
-const nextPage = () => {
-  if (currentPage.value < totalPages.value) {
-    currentPage.value++
-    scrollToPage(currentPage.value)
-  }
-}
-
-const scrollToPage = (pageNum: number) => {
-  const canvas = canvasRefs.value.get(pageNum)
-  if (canvas && pdfContainer.value) {
-    canvas.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-}
-
-const zoomIn = () => {
-  if (scale.value < 2) {
-    scale.value = Math.min(2, scale.value + 0.25)
-  }
-}
-
-const zoomOut = () => {
-  if (scale.value > 0.5) {
-    scale.value = Math.max(0.5, scale.value - 0.25)
-  }
-}
-
-const resetZoom = () => {
-  scale.value = 1.0
-}
-
-const retryLoadPdf = () => {
-  loadPdfDocument()
-}
-
-// 计算属性
-const renderedContent = computed(() => {
-  return md.render(proposalContent.value || '')
-})
-
-const renderedOutline = computed(() => {
-  return md.render(outlineContent.value || '')
-})
 
 // 生命周期
 onMounted(() => {
@@ -613,60 +559,73 @@ watch(() => route.params.id, () => {
 </script>
 
 <style scoped>
-.tender-preview-wrapper {
-  height: 100vh;
+.file-preview-wrapper {
+  min-height: 100vh;
+  height: auto;
   display: flex;
+  flex-direction: row;
+  position: relative;
+  padding: 0;
   background: #f5f7fa;
 }
 
 /* 左侧面板 */
 .preview-left-panel {
   width: 50%;
-  background: #fff;
+  background: #ffffff;
+  border-radius: 12px 0 0 12px;
   border-right: 1px solid #e4e7ed;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  position: relative;
 }
 
 .left-panel-header {
-  height: 60px;
-  padding: 0 20px;
-  border-bottom: 1px solid #e4e7ed;
+  flex-shrink: 0;
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  background: #fafbfc;
+  padding: 24px 32px;
+  background: #ffffff;
+  border-bottom: 1px solid #e4e7ed;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  position: relative;
 }
 
-.left-panel-header .el-icon {
-  margin-right: 8px;
-  color: #409eff;
-  font-size: 18px;
+.left-panel-header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.6) 50%, transparent 100%);
 }
 
 .panel-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #303133;
-  margin-right: 16px;
-}
-
-.file-info {
-  flex: 1;
+  margin: 0;
   display: flex;
   align-items: center;
+  gap: 12px;
+  color: #1a1a1a;
+  font-size: 20px;
+  font-weight: 700;
 }
 
-.file-name {
-  font-size: 14px;
-  color: #606266;
-  max-width: 300px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.title-icon {
+  color: #409eff;
+  font-size: 24px;
+}
+
+.panel-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .left-panel-content {
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   position: relative;
 }
@@ -739,464 +698,414 @@ watch(() => route.params.id, () => {
   height: 100%;
 }
 
+/* 中间分隔线 */
+.panel-divider {
+  width: 1px;
+  background: #e4e7ed;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.panel-divider::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 6px;
+  height: 6px;
+  background: #e4e7ed;
+  border-radius: 50%;
+}
+
 /* 右侧面板 */
 .preview-right-panel {
   width: 50%;
-  background: #fff;
+  background: #ffffff;
+  border-radius: 0 12px 12px 0;
+  border-left: 1px solid #e4e7ed;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  position: relative;
 }
 
 .right-panel-header {
-  height: 60px;
-  border-bottom: 1px solid #e4e7ed;
-  background: #fafbfc;
-  display: flex;
-  align-items: center;
-}
-
-.panel-tabs {
-  display: flex;
-  width: 100%;
-}
-
-.tab-item {
-  flex: 1;
-  height: 60px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s;
-  border-bottom: 3px solid transparent;
-  color: #606266;
-}
-
-.tab-item:hover {
-  background: #f0f2f5;
-  color: #409eff;
-}
-
-.tab-item.active {
-  color: #409eff;
-  border-bottom-color: #409eff;
-  background: #fff;
-}
-
-.tab-item .el-icon {
-  margin-right: 6px;
-  font-size: 16px;
-}
-
-.right-panel-content {
-  flex: 1;
-  overflow: hidden;
-  position: relative;
-}
-
-/* 各个面板样式 */
-.settings-panel,
-.outline-panel,
-.content-panel {
-  height: 100%;
-  overflow: auto;
-}
-
-.outline-content,
-.content-wrapper {
-  height: calc(100% - 60px);
-  overflow: auto;
-  padding: 20px;
-}
-
-.content-panel {
-  display: flex;
-  flex-direction: column;
-}
-
-.content-actions {
-  height: 60px;
-  padding: 0 20px;
-  border-top: 1px solid #e4e7ed;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  background: #fafbfc;
-}
-
-.outline-result,
-.content-result {
-  background: #fff;
-  border-radius: 6px;
-  border: 1px solid #e4e7ed;
-  padding: 20px;
-}
-
-.no-outline,
-.no-content {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-}
-
-/* Markdown内容样式 */
-.markdown-content {
-  font-size: 14px;
-  line-height: 1.6;
-  color: #303133;
-  max-width: 100%;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-  word-break: break-word;
-}
-
-.markdown-content :deep(h1) {
-  font-size: 24px;
-  margin: 20px 0 16px 0;
-  border-bottom: 1px solid #e4e7ed;
-  padding-bottom: 8px;
-  color: #303133;
-  font-weight: 600;
-}
-
-.markdown-content :deep(h2) {
-  font-size: 20px;
-  margin: 18px 0 14px 0;
-  color: #303133;
-  font-weight: 600;
-}
-
-.markdown-content :deep(h3) {
-  font-size: 16px;
-  margin: 16px 0 12px 0;
-  color: #303133;
-  font-weight: 600;
-}
-
-.markdown-content :deep(p) {
-  margin: 12px 0;
-  line-height: 1.6;
-}
-
-.markdown-content :deep(ul),
-.markdown-content :deep(ol) {
-  padding-left: 24px;
-  margin: 12px 0;
-}
-
-.markdown-content :deep(li) {
-  margin: 6px 0;
-  line-height: 1.6;
-}
-
-.markdown-content :deep(code) {
-  background-color: #f5f7fa;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  font-size: 13px;
-  color: #e6a23c;
-}
-
-.markdown-content :deep(pre) {
-  background-color: #f5f7fa;
-  padding: 16px;
-  border-radius: 6px;
-  overflow-x: auto;
-  margin: 16px 0;
-  border: 1px solid #e4e7ed;
-}
-
-.markdown-content :deep(pre code) {
-  background: none;
-  padding: 0;
-  color: #303133;
-}
-
-.markdown-content :deep(blockquote) {
-  margin: 16px 0;
-  padding: 0 16px;
-  color: #909399;
-  border-left: 4px solid #e4e7ed;
-}
-
-.markdown-content :deep(table) {
-  border-collapse: collapse;
-  width: 100%;
-  margin: 16px 0;
-  border: 1px solid #e4e7ed;
-}
-
-.markdown-content :deep(th),
-.markdown-content :deep(td) {
-  border: 1px solid #e4e7ed;
-  padding: 8px 12px;
-  text-align: left;
-}
-
-.markdown-content :deep(th) {
-  background-color: #f5f7fa;
-  font-weight: 600;
-}
-
-.markdown-content :deep(img) {
-  max-width: 100%;
-  height: auto;
-  border-radius: 4px;
-  margin: 8px 0;
-}
-
-/* 文档预览样式增强 */
-.office-preview :deep(.word-preview) {
-  font-family: 'Microsoft YaHei', Arial, sans-serif;
-  line-height: 1.6;
-  color: #333;
-}
-
-.office-preview :deep(.word-preview h1) {
-  font-size: 24px;
-  color: #2c3e50;
-  border-bottom: 2px solid #3498db;
-  padding-bottom: 10px;
-  margin-bottom: 20px;
-}
-
-.office-preview :deep(.word-preview h2) {
-  font-size: 20px;
-  color: #34495e;
-  margin-top: 25px;
-  margin-bottom: 15px;
-}
-
-.office-preview :deep(.word-preview p) {
-  margin-bottom: 12px;
-  text-align: justify;
-}
-
-.office-preview :deep(.word-preview ul) {
-  margin: 15px 0;
-  padding-left: 25px;
-}
-
-.office-preview :deep(.word-preview li) {
-  margin-bottom: 8px;
-}
-
-.office-preview :deep(.excel-preview) {
-  font-family: 'Microsoft YaHei', Arial, sans-serif;
-}
-
-.office-preview :deep(.excel-preview .sheet-container) {
-  margin-bottom: 30px;
-}
-
-.office-preview :deep(.excel-preview .sheet-title) {
-  font-size: 18px;
-  color: #2c3e50;
-  margin-bottom: 15px;
-  padding: 10px;
-  background: #ecf0f1;
-  border-left: 4px solid #3498db;
-}
-
-.office-preview :deep(.excel-preview table) {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 20px;
-  font-size: 14px;
-}
-
-.office-preview :deep(.excel-preview th) {
-  background-color: #34495e;
-  color: white;
-  padding: 12px 8px;
-  text-align: left;
-  font-weight: 600;
-}
-
-.office-preview :deep(.excel-preview td) {
-  padding: 10px 8px;
-  border-bottom: 1px solid #bdc3c7;
-}
-
-.office-preview :deep(.excel-preview tr:nth-child(even)) {
-  background-color: #f8f9fa;
-}
-
-.office-preview :deep(.excel-preview tr:hover) {
-  background-color: #e8f4f8;
-}
-
-/* PDF预览样式 */
-.pdf-preview-container {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: #f5f5f5;
-}
-
-.pdf-toolbar {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 16px;
-  background: #fff;
+  padding: 24px 32px;
+  background: #ffffff;
   border-bottom: 1px solid #e4e7ed;
-  flex-shrink: 0;
-}
-
-.toolbar-left,
-.toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.page-info {
-  font-size: 14px;
-  color: #606266;
-  margin-left: 8px;
-}
-
-.pdf-content-area {
-  flex: 1;
-  overflow: hidden;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
   position: relative;
 }
 
-.pdf-loading,
-.pdf-error {
+.right-panel-header::before {
+  content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  background: #f8f9fa;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.6) 50%, transparent 100%);
 }
 
-.pdf-loading .el-icon {
-  font-size: 32px;
-  color: #409eff;
-}
-
-.pdf-error .error-icon {
-  font-size: 32px;
-  color: #f56c6c;
-}
-
-.pdf-pages-container {
-  height: 100%;
-  overflow-y: auto;
+.right-panel-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
   padding: 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
 }
 
-.pdf-page-canvas {
-  display: block;
-  background: #fff;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-  border-radius: 4px;
-  transition: all 0.3s;
-  transform-origin: center top;
+/* 右侧面板内容样式 */
+.project-info-card,
+.processing-progress,
+.quick-actions-card,
+.analysis-results,
+.history-card {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #e4e7ed;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  margin-bottom: 20px;
+  overflow: hidden;
+  animation: slideIn 0.6s ease-out;
 }
 
-.pdf-page-canvas.active {
-  box-shadow: 0 4px 20px rgba(64, 158, 255, 0.3);
-  border: 2px solid #409eff;
-}
-
-.pdf-page-canvas:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-}
-
-/* 图片预览样式 */
-.image-preview {
-  max-width: 100%;
-  height: auto;
-  display: block;
-  margin: 20px auto;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-/* 文本预览样式 */
-.text-preview pre {
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-size: 14px;
-  line-height: 1.6;
-  color: #2c3e50;
-  background: #f8f9fa;
-  padding: 20px;
-  border-radius: 6px;
-  border-left: 4px solid #3498db;
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-x: auto;
-}
-
-/* 加载状态样式 */
-.loading-office {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 200px;
-  color: #7f8c8d;
-  background: #f8f9fa;
-  border-radius: 8px;
-  margin: 20px;
-}
-
-.loading-office .el-icon {
-  font-size: 32px;
-  margin-bottom: 12px;
-  color: #3498db;
-}
-
-/* 空状态样式 */
-.no-project,
-.no-outline,
-.no-content {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: #7f8c8d;
-  background: #f8f9fa;
-}
-
-/* 响应式设计 */
-@media (max-width: 1200px) {
-  .preview-left-panel,
-  .preview-right-panel {
-    width: 50%;
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
-@media (max-width: 768px) {
-  .tender-preview-wrapper {
+.card-header {
+  padding: 20px 24px;
+  background: #f8f9fa;
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.card-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1a1a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-header h3::before {
+  content: '';
+  width: 4px;
+  height: 16px;
+  background: #409eff;
+  border-radius: 2px;
+}
+
+.card-content {
+  padding: 24px;
+}
+
+.info-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.info-item:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+.info-item .label {
+  font-weight: 600;
+  color: #409eff;
+  font-size: 14px;
+  min-width: 80px;
+  margin-right: 12px;
+}
+
+.info-item .value {
+  color: #1a1a1a;
+  font-size: 14px;
+  font-weight: 500;
+  flex: 1;
+}
+
+.progress-text {
+  margin-top: 12px;
+  color: #606266;
+  font-size: 14px;
+  text-align: center;
+}
+
+.action-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.action-btn {
+  width: 100%;
+  height: 48px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+}
+
+.action-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.action-btn:active {
+  transform: translateY(0);
+}
+
+.mr-2 {
+  margin-right: 8px;
+}
+
+.result-item {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border-left: 4px solid #409eff;
+}
+
+.result-item:last-child {
+  margin-bottom: 0;
+}
+
+.result-title {
+  font-weight: 600;
+  color: #1a1a1a;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.result-content {
+  color: #606266;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.history-item {
+  padding: 8px 0;
+}
+
+.history-title {
+  font-weight: 600;
+  color: #1a1a1a;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.history-description {
+  color: #606266;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* 滚动条样式 */
+.right-panel-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.right-panel-content::-webkit-scrollbar-track {
+  background: rgba(228, 231, 237, 0.5);
+  border-radius: 4px;
+}
+
+.right-panel-content::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.right-panel-content::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+}
+
+/* 响应式设计 */
+@media (max-width: 1024px) {
+  .file-preview-wrapper {
     flex-direction: column;
+    min-height: 100vh;
   }
   
   .preview-left-panel,
   .preview-right-panel {
     width: 100%;
-    height: 50vh;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    margin: 8px;
   }
   
-  .tab-item span {
+  .preview-left-panel {
+    min-height: 300px;
+    max-height: 40vh;
+    margin-bottom: 8px;
+    border-radius: 16px;
+  }
+  
+  .panel-divider {
     display: none;
+  }
+  
+  .preview-right-panel {
+    flex: 1;
+    min-height: 400px;
+    border-radius: 16px;
+  }
+  
+  .left-panel-header,
+  .right-panel-header {
+    padding: 20px 24px;
+  }
+  
+  .panel-title {
+    font-size: 18px;
+  }
+  
+  .title-icon {
+    font-size: 20px;
+  }
+  
+  .right-panel-content {
+    padding: 16px;
+  }
+  
+  .action-btn {
+    height: 44px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 768px) {
+  .file-preview-wrapper {
+    padding: 4px;
+  }
+  
+  .preview-left-panel,
+  .preview-right-panel {
+    margin: 4px;
+    border-radius: 12px;
+  }
+  
+  .left-panel-header,
+  .right-panel-header {
+    padding: 16px 20px;
+  }
+  
+  .panel-title {
+    font-size: 16px;
+  }
+  
+  .title-icon {
+    font-size: 18px;
+  }
+  
+  .preview-left-panel {
+    min-height: 250px;
+    max-height: 35vh;
+  }
+  
+  .preview-right-panel {
+    min-height: 350px;
+  }
+  
+  .right-panel-content {
+    padding: 12px;
+  }
+  
+  .card-header {
+    padding: 16px 20px;
+  }
+  
+  .card-content {
+    padding: 20px;
+  }
+  
+  .action-btn {
+    height: 40px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .file-preview-wrapper {
+    padding: 2px;
+  }
+  
+  .preview-left-panel,
+  .preview-right-panel {
+    margin: 2px;
+    border-radius: 8px;
+  }
+  
+  .left-panel-header,
+  .right-panel-header {
+    padding: 12px 16px;
+  }
+  
+  .panel-title {
+    font-size: 14px;
+  }
+  
+  .title-icon {
+    font-size: 16px;
+  }
+  
+  .preview-left-panel {
+    min-height: 200px;
+    max-height: 30vh;
+  }
+  
+  .preview-right-panel {
+    min-height: 300px;
+  }
+  
+  .right-panel-content {
+    padding: 8px;
+  }
+  
+  .card-header {
+    padding: 12px 16px;
+  }
+  
+  .card-header h3 {
+    font-size: 14px;
+  }
+  
+  .card-content {
+    padding: 16px;
+  }
+  
+  .action-btn {
+    height: 36px;
+    font-size: 13px;
+  }
+  
+  .info-item .label {
+    font-size: 13px;
+    min-width: 70px;
+  }
+  
+  .info-item .value {
+    font-size: 13px;
   }
 }
 </style> 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { Document } from '@element-plus/icons-vue'
+import { Document, User, Clock } from '@element-plus/icons-vue'
 import Navigation from './components/Navigation.vue'
 
 const route = useRoute()
@@ -38,21 +38,31 @@ onUnmounted(() => {
 
     <!-- 主内容区 -->
     <div class="main-area">
-      <template v-if="route.name === 'FilePreview'">
+      <template v-if="route.name === 'FilePreview' || route.name === 'StepwiseGenerator'">
         <router-view />
       </template>
       <template v-else>
         <!-- 顶部状态栏 -->
-        <div class="top-status-bar">
-          <div class="system-logo">
-            <el-icon class="logo-icon"><Document /></el-icon>
-            <span class="logo-text">智能标书生成</span>
+        <header class="top-header">
+          <div class="header-left">
+            <div class="brand-section">
+              <el-icon class="brand-icon"><Document /></el-icon>
+              <h1 class="brand-title">智能标书生成</h1>
+            </div>
           </div>
-          <div class="status-info">
-            <span class="user-info">用户: 管理员</span>
-            <span class="time-info">{{ currentTime }}</span>
+          <div class="header-right">
+            <div class="user-section">
+              <el-avatar :size="32" class="user-avatar">
+                <el-icon><User /></el-icon>
+              </el-avatar>
+              <span class="user-name">管理员</span>
+            </div>
+            <div class="time-section">
+              <el-icon class="time-icon"><Clock /></el-icon>
+              <span class="time-display">{{ currentTime }}</span>
+            </div>
           </div>
-        </div>
+        </header>
 
         <!-- 主内容面板 -->
         <div class="main-content-panel">
@@ -88,47 +98,107 @@ onUnmounted(() => {
 }
 
 /* 顶部状态栏 */
-.top-status-bar {
-  height: 60px;
-  background: #fff;
+.top-header {
+  height: 64px;
+  background: #ffffff;
   border-bottom: 1px solid #e4e7ed;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  padding: 0 32px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   flex-shrink: 0;
+  position: relative;
+  z-index: 100;
 }
 
-.system-logo {
+.header-left {
+  display: flex;
+  align-items: center;
+}
+
+.brand-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  font-size: 28px;
+  color: #409eff;
+  filter: drop-shadow(0 2px 4px rgba(64, 158, 255, 0.2));
+}
+
+.brand-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #1a1a1a;
+  margin: 0;
+  letter-spacing: -0.5px;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.user-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #f8f9fa;
+  border-radius: 24px;
+  border: 1px solid #e4e7ed;
+  transition: all 0.3s ease;
+}
+
+.user-section:hover {
+  background: #f0f2f5;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.user-avatar {
+  background: linear-gradient(135deg, #409eff 0%, #67c23a 100%);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.user-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1a1a1a;
+}
+
+.time-section {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 8px 16px;
+  background: #f8f9fa;
+  border-radius: 24px;
+  border: 1px solid #e4e7ed;
+  transition: all 0.3s ease;
 }
 
-.logo-icon {
-  font-size: 24px;
+.time-section:hover {
+  background: #f0f2f5;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.time-icon {
+  font-size: 16px;
   color: #409eff;
 }
 
-.logo-text {
-  font-size: 18px;
-  font-weight: 600;
-  color: #303133;
-}
-
-.status-info {
-  display: flex;
-  align-items: center;
-  gap: 24px;
+.time-display {
   font-size: 14px;
-  color: #606266;
-}
-
-.user-info, .time-info {
-  padding: 4px 12px;
-  background: #f0f2f5;
-  border-radius: 16px;
+  font-weight: 500;
+  color: #1a1a1a;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
 }
 
 /* 主内容面板 */
@@ -164,22 +234,71 @@ onUnmounted(() => {
 
 /* 响应式设计 */
 @media (max-width: 768px) {
-  .top-status-bar {
+  .top-header {
     padding: 0 16px;
+    height: 56px;
   }
   
-  .system-logo .logo-text {
+  .brand-section {
+    gap: 8px;
+  }
+  
+  .brand-icon {
+    font-size: 24px;
+  }
+  
+  .brand-title {
+    font-size: 16px;
+  }
+  
+  .header-right {
+    gap: 16px;
+  }
+  
+  .user-section {
+    padding: 6px 12px;
+    gap: 8px;
+  }
+  
+  .user-name {
     display: none;
   }
   
-  .status-info {
-    gap: 12px;
-    font-size: 12px;
+  .time-section {
+    padding: 6px 12px;
+    gap: 6px;
   }
   
-  .projects-content {
-    padding-left: 16px;
-    padding-right: 16px;
+  .time-display {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .top-header {
+    padding: 0 12px;
+  }
+  
+  .brand-title {
+    display: none;
+  }
+  
+  .header-right {
+    gap: 12px;
+  }
+  
+  .user-section,
+  .time-section {
+    padding: 4px 8px;
+  }
+  
+  .user-avatar {
+    width: 24px !important;
+    height: 24px !important;
+  }
+  
+  .time-icon {
+    font-size: 14px;
   }
 }
 </style>

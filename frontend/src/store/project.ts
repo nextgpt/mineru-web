@@ -6,6 +6,7 @@ import {
   type UserPreferences
 } from '@/types/tender'
 import { LocalStorageService } from '@/utils/storage'
+import { ragflowService } from '@/api/ragflow'
 
 export const useProjectStore = defineStore('project', {
   state: (): ProjectManagerState => ({
@@ -66,10 +67,71 @@ export const useProjectStore = defineStore('project', {
     async loadProjects() {
       this.loading = true
       try {
-        this.projects = LocalStorageService.getAllProjects()
+        console.log('[PROJECT] Loading projects from RAGFLOW and local storage...')
+        
+        // 1. 从本地存储加载项目
+        const localProjects = LocalStorageService.getAllProjects()
+        console.log('[PROJECT] Loaded from local storage:', localProjects.length, 'projects')
+        
+        // 2. 从RAGFLOW获取文档列表
+        const ragflowResult = await ragflowService.getDocuments(1, 100) // 获取前100个文档
+        
+        if (ragflowResult.status === 'success' && ragflowResult.data) {
+          console.log('[PROJECT] Loaded from RAGFLOW:', ragflowResult.data.documents.length, 'documents')
+          
+          // 3. 将RAGFLOW文档转换为项目格式
+          const ragflowProjects = ragflowResult.data.documents.map(doc => {
+            // 检查本地是否已有此项目
+            const existingProject = localProjects.find(p => p.documentId === doc.id)
+            
+            if (existingProject) {
+              // 更新现有项目的状态
+              return {
+                ...existingProject,
+                fileName: doc.name,
+                lastModified: doc.update_time || existingProject.lastModified,
+                status: this.getProjectStatusFromDocument(doc)
+              }
+            } else {
+              // 创建新项目
+              return this.createProjectFromDocument(doc)
+            }
+          })
+          
+          // 4. 合并项目列表（去重）
+          const projectMap = new Map<string, TenderProject>()
+          
+          // 先添加RAGFLOW项目
+          ragflowProjects.forEach(project => {
+            projectMap.set(project.id, project)
+          })
+          
+          // 再添加本地项目（如果RAGFLOW中没有对应文档）
+          localProjects.forEach(project => {
+            if (!project.documentId || !projectMap.has(project.id)) {
+              projectMap.set(project.id, project)
+            }
+          })
+          
+          this.projects = Array.from(projectMap.values())
+          console.log('[PROJECT] Final merged projects:', this.projects.length)
+          
+          // 5. 更新本地存储
+          this.projects.forEach(project => {
+            LocalStorageService.saveProject(project)
+          })
+          
+        } else {
+          console.warn('[PROJECT] Failed to load from RAGFLOW, using local projects only:', ragflowResult.message)
+          this.projects = localProjects
+        }
+        
         this.updatePagination()
       } catch (error) {
-        console.error('Failed to load projects:', error)
+        console.error('[PROJECT] Failed to load projects:', error)
+        // 出错时回退到本地存储
+        this.projects = LocalStorageService.getAllProjects()
+        this.updatePagination()
       } finally {
         this.loading = false
       }
@@ -213,6 +275,106 @@ export const useProjectStore = defineStore('project', {
         generating: byStatus.generating?.length || 0,
         completed: byStatus.completed?.length || 0,
         error: byStatus.error?.length || 0
+      }
+    },
+
+    // 从RAGFLOW文档创建项目
+    createProjectFromDocument(doc: any): TenderProject {
+      const now = new Date().toISOString()
+      
+      return {
+        id: `ragflow_${doc.id}`, // 使用前缀避免ID冲突
+        name: this.extractProjectName(doc.name),
+        fileName: doc.name,
+        documentId: doc.id,
+        status: this.getProjectStatusFromDocument(doc),
+        uploadTime: doc.create_time || now,
+        lastModified: doc.update_time || now,
+        fileSize: doc.size || 0,
+        settings: {
+          length: 'medium',
+          quality: 'standard',
+          includeImages: true,
+          imageQuality: 'standard',
+          includeTables: true,
+          tableStyle: 'professional'
+        }
+      }
+    },
+
+    // 从文档名提取项目名
+    extractProjectName(fileName: string): string {
+      // 移除文件扩展名
+      const nameWithoutExt = fileName.replace(/\.[^/.]+$/, '')
+      
+      // 如果名称太长，截取前50个字符
+      if (nameWithoutExt.length > 50) {
+        return nameWithoutExt.substring(0, 50) + '...'
+      }
+      
+      return nameWithoutExt
+    },
+
+    // 根据RAGFLOW文档状态确定项目状态
+    getProjectStatusFromDocument(doc: any): TenderProject['status'] {
+      const runStatus = doc.run || 'UNSTART'
+      const progress = doc.progress || 0
+      
+      switch (runStatus) {
+        case 'UNSTART':
+          return 'uploading'
+        case 'RUNNING':
+          return progress < 100 ? 'parsing' : 'ready'
+        case 'DONE':
+        case '1':
+          return 'ready'
+        case 'FAIL':
+        case '-1':
+          return 'error'
+        default:
+          return 'ready'
+      }
+    },
+
+    // 获取文件类型
+    getFileType(fileName: string): string {
+      const ext = fileName.toLowerCase().split('.').pop()
+      switch (ext) {
+        case 'pdf':
+          return 'PDF'
+        case 'doc':
+        case 'docx':
+          return 'Word'
+        case 'txt':
+          return 'Text'
+        case 'md':
+          return 'Markdown'
+        default:
+          return 'Unknown'
+      }
+    },
+
+    // 刷新项目列表（重新从RAGFLOW加载）
+    async refreshProjects() {
+      console.log('[PROJECT] Refreshing projects from RAGFLOW...')
+      await this.loadProjects()
+    },
+
+    // 同步单个项目到RAGFLOW
+    async syncProjectToRAGFlow(project: TenderProject) {
+      if (!project.documentId) {
+        console.warn('[PROJECT] Project has no documentId, cannot sync to RAGFLOW')
+        return
+      }
+
+      try {
+        // 这里可以添加更新RAGFLOW文档信息的逻辑
+        console.log('[PROJECT] Syncing project to RAGFLOW:', project.id)
+        // 暂时只更新本地存储
+        LocalStorageService.saveProject(project)
+      } catch (error) {
+        console.error('[PROJECT] Failed to sync project to RAGFLOW:', error)
+        throw error
       }
     }
   }

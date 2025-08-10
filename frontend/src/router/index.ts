@@ -68,6 +68,16 @@ const router = createRouter({
       }
     },
     {
+      path: '/stepwise',
+      name: 'StepwiseGenerator',
+      component: () => import('../views/StepwiseGenerator.vue'),
+      meta: {
+        title: '智能标书生成',
+        requiresAuth: false
+      }
+    },
+
+    {
       path: '/:pathMatch(.*)*',
       name: 'NotFound',
       redirect: '/'

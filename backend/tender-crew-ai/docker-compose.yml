@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  tender-crew-ai:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - RAGFLOW_API_KEY=${RAGFLOW_API_KEY:-ragflow-FmYTZmNmYyMDNmYzExZjA4OGFjZGU3Nm}
+      - RAGFLOW_BASE_URL=${RAGFLOW_BASE_URL:-http://192.168.30.220:9380}
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DEBUG=false
+      - CREWAI_TELEMETRY_OPT_OUT=true
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - tender-network
+
+networks:
+  tender-network:
+    driver: bridge

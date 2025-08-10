@@ -1,7 +1,13 @@
 // 应用配置文件
 
 export const config = {
-  // RAGFLOW API 配置
+  // 后端API配置
+  api: {
+    baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000',
+    timeout: 600000 // 10分钟超时，适应长时间运行的AI任务
+  },
+
+  // RAGFLOW API 配置（备用，如果直接调用）
   ragflow: {
     baseURL: import.meta.env.VITE_RAGFLOW_BASE_URL || 'http://192.168.30.220',
     apiKey: import.meta.env.VITE_RAGFLOW_API_KEY || 'ragflow-FmYTZmNmYyMDNmYzExZjA4OGFjZGU3Nm',
@@ -16,7 +22,7 @@ export const config = {
     }
   },
 
-  // DeepSeek API 配置
+  // DeepSeek API 配置（备用，如果直接调用）
   deepseek: {
     baseURL: import.meta.env.VITE_DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
     apiKey: import.meta.env.VITE_DEEPSEEK_API_KEY || '',

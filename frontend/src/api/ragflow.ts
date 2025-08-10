@@ -412,9 +412,10 @@ class RAGFlowService {
   /**
    * 检索内容（带缓存机制）
    */
-  async retrieveContent(datasetId: string, question: string): Promise<RAGFlowRetrievalResult> {
-    // 生成缓存键
-    const cacheKey = `${datasetId}:${question}`
+  async retrieveContent(datasetId: string, question: string, documentIds?: string[]): Promise<RAGFlowRetrievalResult> {
+    // 生成缓存键，包含文档ID信息
+    const docIdKey = documentIds ? documentIds.join(',') : 'all'
+    const cacheKey = `${datasetId}:${docIdKey}:${question}`
     const cached = this.retrievalCache.get(cacheKey)
 
     // 检查缓存是否有效
@@ -427,9 +428,17 @@ class RAGFlowService {
       const request: RAGFlowRetrievalRequest = {
         question,
         dataset_ids: [datasetId],
+        document_ids: documentIds, // 添加文档ID参数
         similarity_threshold: config.ragflow.defaultSimilarityThreshold,
         top_k: 10 // 增加检索结果数量
       }
+
+      console.log('[RAGFLOW] Retrieval request:', {
+        question: question.substring(0, 100) + '...',
+        dataset_ids: request.dataset_ids,
+        document_ids: request.document_ids,
+        similarity_threshold: request.similarity_threshold
+      })
 
       const response = await this.client.post<APIResponse<RAGFlowRetrievalResult>>(
         '/api/v1/retrieval',
@@ -441,6 +450,11 @@ class RAGFlowService {
       }
 
       const result = response.data.data!
+
+      console.log('[RAGFLOW] Retrieval result:', {
+        chunks_count: result.chunks?.length || 0,
+        total: result.total
+      })
 
       // 缓存结果
       this.retrievalCache.set(cacheKey, {
@@ -766,6 +780,28 @@ class RAGFlowService {
       return {
         status: OperationStatus.ERROR,
         message: '内容检索失败',
+        error: (error as Error).message
+      }
+    }
+  }
+
+  /**
+   * 根据特定文档ID进行内容检索
+   */
+  async retrieveFromSpecificDocument(question: string, documentId: string): Promise<OperationResult<RAGFlowRetrievalResult>> {
+    try {
+      console.log(`[RAGFLOW] Retrieving from specific document: ${documentId}`)
+      const result = await this.retrieveContent(FIXED_DATASET_ID, question, [documentId])
+      return {
+        status: OperationStatus.SUCCESS,
+        message: '文档内容检索成功',
+        data: result
+      }
+    } catch (error) {
+      console.error(`[RAGFLOW] Document retrieval failed for ${documentId}:`, error)
+      return {
+        status: OperationStatus.ERROR,
+        message: '文档内容检索失败',
         error: (error as Error).message
       }
     }

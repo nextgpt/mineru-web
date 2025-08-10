@@ -58,7 +58,16 @@ const setViewMode = (mode: ViewMode) => {
 }
 
 const handleProjectClick = (project: TenderProject) => {
-  router.push(`/files/preview/${project.id}`)
+  // 跳转到stepwise页面，并传递项目信息
+  router.push({
+    path: '/stepwise',
+    query: {
+      projectId: project.id,
+      projectName: project.name,
+      fileName: project.fileName,
+      fileType: project.fileType
+    }
+  })
 }
 
 const handleProjectEdit = (_project: TenderProject) => {

@@ -244,6 +244,7 @@ const handleStartGeneration = () => {
   flex-direction: column;
   padding: 24px;
   background: #fff;
+  color: #303133;
 }
 
 .settings-header {
@@ -312,11 +313,13 @@ const handleStartGeneration = () => {
   cursor: pointer;
   transition: all 0.3s;
   background: #fff;
+  color: #303133;
 }
 
 .length-card:hover {
   border-color: #409eff;
   background: #f0f4ff;
+  color: #303133;
 }
 
 .length-card.active {
@@ -349,6 +352,7 @@ const handleStartGeneration = () => {
   cursor: pointer;
   transition: all 0.3s;
   background: #fff;
+  color: #303133;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -357,6 +361,7 @@ const handleStartGeneration = () => {
 .quality-card:hover {
   border-color: #409eff;
   background: #f0f4ff;
+  color: #303133;
 }
 
 .quality-card.active {
@@ -401,6 +406,7 @@ const handleStartGeneration = () => {
 .setting-item-label {
   font-size: 14px;
   color: #606266;
+  font-weight: 500;
 }
 
 .estimate-info {

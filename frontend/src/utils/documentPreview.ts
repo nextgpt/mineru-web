@@ -1,276 +1,303 @@
-// 文档预览工具类
-import mammoth from 'mammoth'
-import * as XLSX from 'xlsx'
+/**
+ * 文档预览服务
+ * 基于后端 API 实现文档预览功能
+ */
+
+import { config } from '@/config'
+import axios from 'axios'
+
+export interface DocumentPreviewInfo {
+  id: string
+  name: string
+  url: string
+  type: string
+  size?: number
+  status: 'ready' | 'processing' | 'error'
+}
 
 export class DocumentPreviewService {
   /**
-   * 获取文件预览URL
+   * 获取文档下载URL（用于预览）
+   * 通过 Vite 代理访问 RAGFlow API
    */
-  static getPreviewUrl(projectId: string, fileName: string): string {
-    // 这里应该根据实际的文件存储方式来构建URL
-    // 暂时使用模拟的URL
-    return `/api/files/${projectId}/preview?filename=${encodeURIComponent(fileName)}`
-  }
-
-  /**
-   * 获取文件下载URL
-   */
-  static getDownloadUrl(projectId: string, fileName: string): string {
-    // 对于PDF文件，如果是演示模式，使用测试PDF
-    if (this.isPdf(fileName)) {
-      // 使用一个可以在iframe中显示的PDF
-      return 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf'
-    }
-    return `/api/files/${projectId}/download?filename=${encodeURIComponent(fileName)}`
-  }
-
-  /**
-   * 检查是否为PDF文件
-   */
-  static isPdf(fileName: string): boolean {
-    return /\.pdf$/i.test(fileName)
-  }
-
-  /**
-   * 检查是否为Word文档
-   */
-  static isWord(fileName: string): boolean {
-    return /\.(doc|docx)$/i.test(fileName)
-  }
-
-  /**
-   * 检查是否为Excel文档
-   */
-  static isExcel(fileName: string): boolean {
-    return /\.(xls|xlsx)$/i.test(fileName)
-  }
-
-  /**
-   * 检查是否为图片文件
-   */
-  static isImage(fileName: string): boolean {
-    return /\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(fileName)
-  }
-
-  /**
-   * 检查是否为文本文件
-   */
-  static isText(fileName: string): boolean {
-    return /\.(txt|md|json|log|csv)$/i.test(fileName)
-  }
-
-  /**
-   * 检查是否为Office文档
-   */
-  static isOffice(fileName: string): boolean {
-    return this.isWord(fileName) || this.isExcel(fileName)
-  }
-
-  /**
-   * 预览Word文档
-   */
-  static async previewWord(file: File | ArrayBuffer): Promise<string> {
-    try {
-      const arrayBuffer = file instanceof File ? await file.arrayBuffer() : file
-      const result = await mammoth.convertToHtml({ arrayBuffer })
-      return result.value
-    } catch (error) {
-      console.error('Word文档预览失败:', error)
-      throw new Error('Word文档预览失败')
-    }
-  }
-
-  /**
-   * 预览Excel文档
-   */
-  static async previewExcel(file: File | ArrayBuffer): Promise<string> {
-    try {
-      const arrayBuffer = file instanceof File ? await file.arrayBuffer() : file
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' })
-      
-      let html = '<div class="excel-preview">'
-      
-      // 遍历所有工作表
-      workbook.SheetNames.forEach((sheetName, index) => {
-        const worksheet = workbook.Sheets[sheetName]
-        html += `<div class="sheet-container">`
-        html += `<h3 class="sheet-title">工作表: ${sheetName}</h3>`
-        html += XLSX.utils.sheet_to_html(worksheet, { 
-          id: `sheet-${index}`,
-          editable: false 
-        })
-        html += '</div>'
-      })
-      
-      html += '</div>'
-      return html
-    } catch (error) {
-      console.error('Excel文档预览失败:', error)
-      throw new Error('Excel文档预览失败')
-    }
-  }
-
-  /**
-   * 预览文本文件
-   */
-  static async previewText(file: File | string): Promise<string> {
-    try {
-      if (typeof file === 'string') {
-        return file
-      }
-      return await file.text()
-    } catch (error) {
-      console.error('文本文件预览失败:', error)
-      throw new Error('文本文件预览失败')
-    }
-  }
-
-  /**
-   * 从URL获取文件内容
-   */
-  static async fetchFileContent(url: string): Promise<ArrayBuffer> {
-    try {
-      const response = await fetch(url)
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-      }
-      return await response.arrayBuffer()
-    } catch (error) {
-      console.error('获取文件内容失败:', error)
-      throw new Error('获取文件内容失败')
-    }
-  }
-
-  /**
-   * 从URL获取文本内容
-   */
-  static async fetchTextContent(url: string): Promise<string> {
-    try {
-      const response = await fetch(url)
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-      }
-      return await response.text()
-    } catch (error) {
-      console.error('获取文本内容失败:', error)
-      throw new Error('获取文本内容失败')
-    }
-  }
-
-  /**
-   * 生成PDF预览URL（使用PDF.js或浏览器内置预览）
-   */
-  static getPdfViewerUrl(fileUrl: string): string {
-    // 可以使用PDF.js viewer
-    // return `/pdfjs/web/viewer.html?file=${encodeURIComponent(fileUrl)}`
+  static getDownloadUrl(documentId: string, fileName: string): string {
+    // 如果是 RAGFlow 项目ID（以 ragflow_ 开头），提取真实的文档ID
+    const realDocumentId = documentId.startsWith('ragflow_') ? documentId.replace('ragflow_', '') : documentId
     
-    // 或者直接使用浏览器内置预览
-    return fileUrl
+    // 固定数据集ID
+    const datasetId = '98b0d204727b11f0bf8eeed892cd7f54'
+    
+    // 使用 Vite 代理路径，避免跨域问题
+    return `/ragflow-api/v1/datasets/${datasetId}/documents/${realDocumentId}`
   }
 
   /**
-   * 创建模拟文件内容（用于演示）
+   * 获取文档预览信息
    */
-  static createMockContent(fileName: string): string {
-    const fileType = this.getFileType(fileName)
+  static async getDocumentPreviewInfo(documentId: string): Promise<DocumentPreviewInfo | null> {
+    try {
+      // 从本地存储获取项目信息
+      const projects = JSON.parse(localStorage.getItem('tender_projects') || '[]')
+      const project = projects.find((p: any) => p.id === documentId)
+      
+      if (project) {
+        return {
+          id: project.id,
+          name: project.fileName || project.name,
+          url: this.getDownloadUrl(documentId, project.fileName || project.name),
+          type: this.getFileExtension(project.fileName || project.name),
+          size: project.fileSize,
+          status: this.mapProjectStatus(project.status)
+        }
+      }
+      
+      return null
+    } catch (error) {
+      console.error('Error getting document preview info:', error)
+      return null
+    }
+  }
+
+  /**
+   * 获取文件扩展名
+   */
+  static getFileExtension(fileName: string): string {
+    const parts = fileName.split('.')
+    return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : ''
+  }
+
+  /**
+   * 映射项目状态
+   */
+  static mapProjectStatus(status: string): 'ready' | 'processing' | 'error' {
+    switch (status) {
+      case 'completed':
+      case 'ready':
+        return 'ready'
+      case 'processing':
+      case 'uploading':
+      case 'parsing':
+        return 'processing'
+      case 'error':
+      case 'failed':
+        return 'error'
+      default:
+        return 'ready'
+    }
+  }
+
+  /**
+   * 检查文件类型是否支持预览
+   */
+  static isSupportedFileType(fileName: string): boolean {
+    const extension = this.getFileExtension(fileName).toLowerCase()
+    const supportedTypes = [
+      // PDF
+      'pdf',
+      // Office 文档
+      'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+      // 图片
+      'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg',
+      // 文本
+      'txt', 'md', 'html', 'xml', 'json'
+    ]
+    
+    return supportedTypes.includes(extension)
+  }
+
+  /**
+   * 获取文件类型分类
+   */
+  static getFileTypeCategory(fileName: string): 'pdf' | 'office' | 'image' | 'text' | 'unknown' {
+    const extension = this.getFileExtension(fileName).toLowerCase()
+    
+    if (extension === 'pdf') return 'pdf'
+    
+    if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(extension)) {
+      return 'office'
+    }
+    
+    if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'].includes(extension)) {
+      return 'image'
+    }
+    
+    if (['txt', 'md', 'html', 'xml', 'json'].includes(extension)) {
+      return 'text'
+    }
+    
+    return 'unknown'
+  }
+
+  /**
+   * 格式化文件大小
+   */
+  static formatFileSize(size: number): string {
+    if (size < 1024) return `${size} B`
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+    if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`
+    return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GB`
+  }
+
+  /**
+   * 检查URL是否有效
+   */
+  static isValidUrl(url: string): boolean {
+    if (!url) return false
+    try {
+      const urlObj = new URL(url)
+      return urlObj.protocol === 'http:' || urlObj.protocol === 'https:'
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 获取文档的MIME类型
+   */
+  static getMimeType(fileName: string): string {
+    const extension = this.getFileExtension(fileName).toLowerCase()
+    
+    const mimeTypes: Record<string, string> = {
+      // PDF
+      'pdf': 'application/pdf',
+      
+      // Office 文档
+      'doc': 'application/msword',
+      'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls': 'application/vnd.ms-excel',
+      'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'ppt': 'application/vnd.ms-powerpoint',
+      'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      
+      // 图片
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'gif': 'image/gif',
+      'bmp': 'image/bmp',
+      'webp': 'image/webp',
+      'svg': 'image/svg+xml',
+      
+      // 文本
+      'txt': 'text/plain',
+      'md': 'text/markdown',
+      'html': 'text/html',
+      'xml': 'application/xml',
+      'json': 'application/json'
+    }
+    
+    return mimeTypes[extension] || 'application/octet-stream'
+  }
+
+  /**
+   * 预加载文档（用于提升预览体验）
+   */
+  static async preloadDocument(documentUrl: string): Promise<boolean> {
+    try {
+      const response = await fetch(documentUrl, { method: 'HEAD' })
+      return response.ok
+    } catch (error) {
+      console.warn('Failed to preload document:', error)
+      return false
+    }
+  }
+
+  /**
+   * 获取文档 Blob URL（用于 PDF 预览）
+   * 通过代理访问，无需手动添加认证头
+   */
+  static async getAuthenticatedBlobUrl(documentUrl: string): Promise<string | null> {
+    try {
+      const response = await fetch(documentUrl)
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      }
+      
+      const blob = await response.blob()
+      return URL.createObjectURL(blob)
+    } catch (error) {
+      console.error('Failed to get blob URL:', error)
+      return null
+    }
+  }
+
+  /**
+   * 获取文档缩略图（如果支持）
+   */
+  static getThumbnailUrl(documentId: string, fileName: string): string | null {
+    const fileType = this.getFileTypeCategory(fileName)
+    
+    // 目前只有图片类型支持缩略图
+    if (fileType === 'image') {
+      return this.getDownloadUrl(documentId, fileName)
+    }
+    
+    return null
+  }
+
+  /**
+   * 检查文档是否可以在线编辑
+   */
+  static isEditable(fileName: string): boolean {
+    const extension = this.getFileExtension(fileName).toLowerCase()
+    const editableTypes = ['txt', 'md', 'html', 'xml', 'json']
+    
+    return editableTypes.includes(extension)
+  }
+
+  /**
+   * 获取文档预览的建议配置
+   */
+  static getPreviewConfig(fileName: string): {
+    autoLoad: boolean
+    showToolbar: boolean
+    enableSearch: boolean
+    enableAnnotation: boolean
+  } {
+    const fileType = this.getFileTypeCategory(fileName)
     
     switch (fileType) {
       case 'pdf':
-        return '这是一个PDF文档的模拟内容。实际应用中，这里会显示PDF的预览。'
-      case 'word':
-        return `
-          <div class="word-preview">
-            <h1>招标文件</h1>
-            <h2>项目概述</h2>
-            <p>本项目是关于某某系统的建设项目，旨在提升业务处理效率和用户体验。</p>
-            <h2>技术要求</h2>
-            <ul>
-              <li>系统架构：采用微服务架构</li>
-              <li>开发语言：Java、JavaScript</li>
-              <li>数据库：MySQL、Redis</li>
-              <li>部署方式：Docker容器化部署</li>
-            </ul>
-            <h2>项目时间</h2>
-            <p>项目开发周期为6个月，分为需求分析、系统设计、开发实施、测试验收四个阶段。</p>
-          </div>
-        `
-      case 'excel':
-        return `
-          <div class="excel-preview">
-            <h3>工作表: 项目预算</h3>
-            <table border="1" style="border-collapse: collapse; width: 100%;">
-              <tr style="background-color: #f0f0f0;">
-                <th>项目</th>
-                <th>数量</th>
-                <th>单价</th>
-                <th>总价</th>
-              </tr>
-              <tr>
-                <td>系统开发</td>
-                <td>1</td>
-                <td>500,000</td>
-                <td>500,000</td>
-              </tr>
-              <tr>
-                <td>系统测试</td>
-                <td>1</td>
-                <td>100,000</td>
-                <td>100,000</td>
-              </tr>
-              <tr>
-                <td>项目管理</td>
-                <td>1</td>
-                <td>50,000</td>
-                <td>50,000</td>
-              </tr>
-              <tr style="background-color: #f0f0f0; font-weight: bold;">
-                <td>总计</td>
-                <td>-</td>
-                <td>-</td>
-                <td>650,000</td>
-              </tr>
-            </table>
-          </div>
-        `
+        return {
+          autoLoad: true,
+          showToolbar: true,
+          enableSearch: true,
+          enableAnnotation: true
+        }
+      
+      case 'office':
+        return {
+          autoLoad: false, // Office 文档需要用户主动加载
+          showToolbar: true,
+          enableSearch: false,
+          enableAnnotation: false
+        }
+      
+      case 'image':
+        return {
+          autoLoad: true,
+          showToolbar: false,
+          enableSearch: false,
+          enableAnnotation: true
+        }
+      
       case 'text':
-        return `项目名称：某某信息系统建设项目
-项目编号：2024-001
-发布时间：2024年1月15日
-
-一、项目概述
-本项目旨在建设一套完整的信息管理系统，提升业务处理效率。
-
-二、技术要求
-1. 系统架构：B/S架构
-2. 开发技术：Java + Vue.js
-3. 数据库：MySQL 8.0+
-4. 服务器：Linux CentOS 7+
-
-三、项目周期
-总工期：6个月
-- 需求分析：1个月
-- 系统设计：1个月  
-- 开发实施：3个月
-- 测试验收：1个月
-
-四、投标要求
-1. 具有软件开发资质
-2. 有类似项目经验
-3. 技术团队不少于10人`
+        return {
+          autoLoad: true,
+          showToolbar: false,
+          enableSearch: true,
+          enableAnnotation: false
+        }
+      
       default:
-        return '暂不支持该文件格式的预览'
+        return {
+          autoLoad: false,
+          showToolbar: false,
+          enableSearch: false,
+          enableAnnotation: false
+        }
     }
   }
-
-  /**
-   * 获取文件类型
-   */
-  private static getFileType(fileName: string): string {
-    if (this.isPdf(fileName)) return 'pdf'
-    if (this.isWord(fileName)) return 'word'
-    if (this.isExcel(fileName)) return 'excel'
-    if (this.isImage(fileName)) return 'image'
-    if (this.isText(fileName)) return 'text'
-    return 'unknown'
-  }
 }
+
+export default DocumentPreviewService

@@ -32,6 +32,7 @@ export interface TenderProject {
   name: string
   fileName: string
   fileSize: number
+  fileType?: string
   uploadTime: string
   status: ProjectStatus
   datasetId?: string
@@ -79,6 +80,9 @@ export interface RAGFlowDocument {
   type: string
   location: string
   created_by: string
+  create_time?: string
+  update_time?: string
+  progress?: number
 }
 
 export interface RAGFlowChunk {
@@ -122,6 +126,7 @@ export interface RAGFlowParseDocumentRequest {
 export interface RAGFlowRetrievalRequest {
   question: string
   dataset_ids: string[]
+  document_ids?: string[]
   similarity_threshold: number
   top_k?: number
 }
@@ -196,6 +201,9 @@ export interface OutlineStage {
   startTime?: number
   endTime?: number
   error?: string
+  progress?: number // 0-100 的进度百分比
+  streamContent?: string // 流式输出的实时内容
+  isExpanded?: boolean // 是否展开显示详细内容
 }
 
 // 大纲生成状态
@@ -234,6 +242,41 @@ export interface GenerationProgress {
   totalChunks: number
   percentage: number
   currentContent: string
+}
+
+// 大纲章节
+export interface OutlineSection {
+  title: string
+  level: number
+  content: string
+  priority: number
+}
+
+// 大纲段落
+export interface OutlineSegment {
+  id: string
+  title: string
+  content: string
+  priority: number
+  estimatedTokens: number
+  dependencies: string[]
+}
+
+// 生成的段落
+export interface GeneratedSegment extends OutlineSegment {
+  generatedContent: string
+  status: 'completed' | 'error'
+  generationTime: number
+  qualityScore?: number
+}
+
+// 生成进度信息
+export interface GenerationProgressInfo {
+  stage: 'segmentation' | 'generation' | 'quality_check' | 'merging' | 'completed'
+  progress: number // 0-100
+  message: string
+  currentSegment?: number
+  totalSegments?: number
 }
 
 // 系统信息
@@ -297,4 +340,45 @@ export interface FileValidationResult {
   valid: boolean
   error?: string
   warnings?: string[]
+}
+
+// 分步骤流程相关类型
+export interface StepwiseStartRequest {
+  project_name: string
+  dataset_id: string
+  document_id?: string
+}
+
+export interface StepwiseStartResponse {
+  success: boolean
+  result: string // 生成的大纲
+  type: string
+  project_name: string
+}
+
+export interface StepwiseContentRequest {
+  project_name: string
+  outline: string
+  settings: GenerationSettings
+}
+
+export interface StepwiseContentResponse {
+  success: boolean
+  result: string // 生成的内容
+  type: string
+  project_name: string
+}
+
+export interface FullPipelineRequest {
+  project_name: string
+  dataset_id: string
+  document_id?: string
+  settings: GenerationSettings
+}
+
+export interface FullPipelineResponse {
+  success: boolean
+  result: string
+  type: string
+  project_name: string
 }
